@@ -371,10 +371,10 @@ class Mesh:
         self._cellprop["partition"] = partition
 
     def pop_nodedata(self, name):
-        return self._nodedata.pop(name) if name in self._nodedata.keys() else None
+        return self._nodedata.pop(name, None)
 
     def pop_celldata(self, name):
-        return self._celldata.data[name] if self._celldata else None
+        return self._celldata.data.pop(name, None)
 
     def reindex_boundaryfaces(self):
         assert "boundary" in self._faces.keys(), (

@@ -23,6 +23,7 @@ nav:
     - Command Line Interface: cli.md
     - Format Detection: format-detection.md
     - Extrusion: extrusion.md
+    - Merging duplicated points: merge-duplicate-points.md
     #- Models: userguide/models.md
     #- Numerical methods: userguide/num.md
   - Examples:

@@ -18,11 +18,25 @@ pip show cfdtools
 
 ### Unreleased
 
-#### changes
+#### new
 
+- new `cfdtools.mpi` package: MPI-ready communication and partitioning
+  building blocks with a dependency-free serial fallback
+- read quadratic (P2) meshes in the CGNS and GMSH readers, with a new
+  `exclude_center_points` option and a cross-format consistency test
+- extend extrusion to quadratic elements (quad9 -> hexa27), with a
+  dedicated documentation page
+- new `vtkdiag` command line: detailed diagnostics of a VTK mesh, with
+  optional volume-ratio output and data return
+- add `vtkMesh.merge_duplicate_points`: merge duplicated points of the
+  wrapped pyvista grid (exact or tolerance-based), as in the ParaView
+  CleanToGrid filter, to assemble partitioned (pvtu) meshes
 - add a multiblock face-connectivity builder, with tabular progress logging
   and a cube benchmark selecting `legacy`, `mono`, or `multi` implementations
   and an explicit list of block counts
+
+#### changes
+
 - share the face-candidate grouping kernel between monoblock and multiblock
   connectivity, preallocate monoblock candidates, and prevent pending faces
   from retaining complete multiblock candidate arrays; progressively release
@@ -36,12 +50,13 @@ pip show cfdtools
 - cache pip dependencies, restrict workflow permissions to repository reads,
   and cancel superseded CI runs
 - build PyPI distributions with Python 3.11
+- migrate Makefile and CI from poetry to plain pip/pyproject metadata
 
 #### fix
 
 - exclude archived `*.nogit` Python 2 sources from CI linting
 
-### [0.6.0](https://pypi.org/project/cfdtools/) (2024-04-14)
+### [0.6.0](https://pypi.org/project/cfdtools/) (2025-04-14)
 
 #### new
 

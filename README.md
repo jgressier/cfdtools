@@ -23,6 +23,8 @@ A sum up of features follows. The documentation including examples is available 
 - generic format command line: `cfdinfo`
 - specific IC3 command line: `ic3brief`
 - specific VTK command line: `vtkbrief`, `vtkpack`
+- VTK python API: `vtkMesh.merge_duplicate_points` to merge duplicated
+  points of a partitioned (pvtu) grid, as in the ParaView CleanToGrid filter
 
 ### Installation and usage
 

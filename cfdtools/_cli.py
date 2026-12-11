@@ -5,17 +5,16 @@ from pathlib import Path
 import numpy as np
 
 # Command-Line Interface
-
 import cfdtools.api as api
 
 # readers and writers - must be imported to update api format dict
 import cfdtools.ic3 as ic3  # .reader_legacy # needed to map readers
-import cfdtools.vtk as vtk
 
 #
 import cfdtools.meshbase.simple as simplemesh
-import cfdtools.probes.plot as probeplot
 import cfdtools.probes.data as probedata
+import cfdtools.probes.plot as probeplot
+import cfdtools.vtk as vtk
 
 log = logging.getLogger(__name__)
 
@@ -76,25 +75,11 @@ class cli_argparser:
         self.add_argument('filelist', nargs="+", help="list of files")
 
     def addarg_removedata(self):
+        self.add_argument('--remove-node-data', nargs='+', help="list of node data to remove")
+        self.add_argument('--remove-face-data', nargs='+', help="list of face data to remove")
+        self.add_argument('--remove-cell-data', nargs='+', help="list of cell data to remove")
         self.add_argument(
-            '--remove-node-data',
-            nargs='+',
-            help="list of node data to remove",
-        )
-        self.add_argument(
-            '--remove-face-data',
-            nargs='+',
-            help="list of face data to remove",
-        )
-        self.add_argument(
-            '--remove-cell-data',
-            nargs='+',
-            help="list of cell data to remove",
-        )
-        self.add_argument(
-            '--',
-            dest='',
-            help="may be used to separate data to remove from following filename\n\n",
+            '--', dest='', help="may be used to separate data to remove from following filename\n\n"
         )
 
     def addarg_transform(self):
@@ -132,7 +117,7 @@ class cli_argparser:
         if len(thisfmt) == 0:
             api.error_stop("no extension found")
         elif len(thisfmt) > 1:
-            api.error_stop("too many extensions found\n" "must specify format with --fmt")
+            api.error_stop("too many extensions found\nmust specify format with --fmt")
         self._fileformat = thisfmt[0]
         self._reader = api._fileformat_map[self._fileformat].get('reader', None)
         self._writer = api._fileformat_map[self._fileformat].get('writer', None)
@@ -190,26 +175,17 @@ def vtkbrief(argv=None):
 
 @cli_header()
 def vtkdiag(argv=None):
-    """reads all pyvista-available formats and prints full information on mesh and data
-    """
+    """reads all pyvista-available formats and prints full information on mesh and data"""
     parser = cli_argparser(prog=f"[temp] {__fname__}")  # noqa: F821
     parser.addarg_filenameformat(format="VTK")
     file_group = parser._parser.add_mutually_exclusive_group()
+    file_group.add_argument("-o", action="store", dest="ratfilename", type=str, help="name of output file")
     file_group.add_argument(
-        "-o",
-        action="store",
-        dest="ratfilename",
-        type=str,
-        help="name of output file",
+        "-O", action="store_true", dest="ratfilename", help="name of output file based on name input file"
     )
     file_group.add_argument(
-        "-O",
-        action="store_true",
-        dest="ratfilename",
-        help="name of output file based on name input file",
-    )
-    file_group.add_argument(
-        "-d", "--data",
+        "-d",
+        "--data",
         action="store_true",
         dest="return_data",
         help="return vtkmesh data for processing (implied with -o/-O)",
@@ -256,6 +232,7 @@ def vtkdiag(argv=None):
                 raise
         nvtkm.plot()
     return True  # needed for pytest
+
 
 @cli_header()
 def vtkpack(argv=None):
@@ -318,7 +295,7 @@ def write_generic(argv, ext, writer, fname=None, writer_options=None):
     if parser.args().extrude:
         timer.start()
         nz = parser.args().extrude
-        log.info(f"> extrusion along nz={nz} cells, {nz*ncell} total cells")
+        log.info(f"> extrusion along nz={nz} cells, {nz * ncell} total cells")
         cfdmesh = cfdmesh.export_extruded(extrude=np.linspace(0.0, 1.0, nz + 1, endpoint=True))
         timer.stop(nelem=nz * ncell)
     if parser.args().scale:
@@ -330,7 +307,10 @@ def write_generic(argv, ext, writer, fname=None, writer_options=None):
         output_options['face_connectivity_method'] = parser.args().face_connectivity_method
     if parser.args().face_connectivity_nblocks is not None:
         output_options['face_connectivity_nblocks'] = parser.args().face_connectivity_nblocks
-    if parser.args().face_connectivity_method == 'multiblock' and parser.args().face_connectivity_nblocks is None:
+    if (
+        parser.args().face_connectivity_method == 'multiblock'
+        and parser.args().face_connectivity_nblocks is None
+    ):
         api.error_stop("--nblocks is required with --face-method multiblock")
     output = writer(cfdmesh, **output_options)
     output.write_data(file.filename)
@@ -386,28 +366,13 @@ def cfdwritecube(argv=None):
     parser = cli_argparser(prog=__fname__)  # noqa: F821
     parser.addarg_filenameformat()
     parser.add_argument(
-        "--nx",
-        action="store",
-        dest="nx",
-        default=10,
-        type=int,
-        help="number of cells in x direction",
+        "--nx", action="store", dest="nx", default=10, type=int, help="number of cells in x direction"
     )
     parser.add_argument(
-        "--ny",
-        action="store",
-        dest="ny",
-        default=10,
-        type=int,
-        help="number of cells in y direction",
+        "--ny", action="store", dest="ny", default=10, type=int, help="number of cells in y direction"
     )
     parser.add_argument(
-        "--nz",
-        action="store",
-        dest="nz",
-        default=10,
-        type=int,
-        help="number of cells in z direction",
+        "--nz", action="store", dest="nz", default=10, type=int, help="number of cells in z direction"
     )
     parser.parse_cli_args(argv)
     parser.parse_filenameformat()
@@ -440,54 +405,16 @@ def ic3probe_plotline(argv=None):
     parser = cli_argparser(description="Process line probes from IC3")
     parser.addarg_prefix()
     # parser.add_argument("filenames", nargs="*", help="list of files")
+    parser.add_argument("-v", action="store_true", dest="verbose", help="verbose output")
+    parser.add_argument("--data", action="store", dest="datalist", default="P", help="quantity to plot")
+    parser.add_argument("--axis", action="store", dest="axis", default="X", help="axis to follow")
     parser.add_argument(
-        "-v",
-        action="store_true",
-        dest="verbose",
-        help="verbose output",
+        "--map", action="store", dest="map", default="time", choices=["time", "freq"], help="type of map"
     )
+    parser.add_argument("--check", action="store_true", dest="check", help="process some checks")
+    parser.add_argument("--cmap", action="store", dest="cmap", default="turbo", help="colormap")
     parser.add_argument(
-        "--data",
-        action="store",
-        dest="datalist",
-        default="P",
-        help="quantity to plot",
-    )
-    parser.add_argument(
-        "--axis",
-        action="store",
-        dest="axis",
-        default="X",
-        help="axis to follow",
-    )
-    parser.add_argument(
-        "--map",
-        action="store",
-        dest="map",
-        default="time",
-        choices=["time", "freq"],
-        help="type of map",
-    )
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        dest="check",
-        help="process some checks",
-    )
-    parser.add_argument(
-        "--cmap",
-        action="store",
-        dest="cmap",
-        default="turbo",
-        help="colormap",
-    )
-    parser.add_argument(
-        "--cmaplevels",
-        action="store",
-        dest="nlevels",
-        default=30,
-        type=int,
-        help="colormap number of levels",
+        "--cmaplevels", action="store", dest="nlevels", default=30, type=int, help="colormap number of levels"
     )
     parser.parse_cli_args(argv)
     # parser.parse_filenameformat()
@@ -495,10 +422,7 @@ def ic3probe_plotline(argv=None):
     var = parser.args('datalist')  # ext[1:]
     basename = parser.args('prefix')
     # axis must be the last to get right time size
-    expected_data = [
-        var,
-        parser.args().axis,
-    ]
+    expected_data = [var, parser.args().axis]
     # check files and read data
     data = probedata.phydata(basename, verbose=parser.args().verbose)
 
@@ -508,10 +432,7 @@ def ic3probe_plotline(argv=None):
 
     # --- read all expected data ---
     log.info(f"> processing {parser.args().map} map of {var}")
-    run_plot = {
-        "time": probeplot.plot_timemap,
-        "freq": probeplot.plot_freqmap,
-    }
+    run_plot = {"time": probeplot.plot_timemap, "freq": probeplot.plot_freqmap}
 
     # run
     run_plot[parser.args().map](data, **parser.argsdict())

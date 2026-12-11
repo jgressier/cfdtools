@@ -7,14 +7,15 @@ import scipy.spatial as spatial
 
 try:
     import pyvista as pv
+
     importpyvista = True
 except ImportError:  # pragma: no cover
     importpyvista = False
 
 import cfdtools.api as api
 import cfdtools.utils.maths as maths
-from cfdtools.vtk import vtkMesh
 from cfdtools.data import DataSetList
+from cfdtools.vtk import vtkMesh
 
 # import cfdtools.hdf5 as hdf5
 
@@ -34,10 +35,7 @@ class vtkList:
         return all(Path(file).exists() for file in self._list)
 
     def check_order(self, pos='cellcenter', tol=1e-10):
-        mappos = {
-            'cellcenter': lambda m: m.cell_centers().points,
-            'node': lambda m: m.points,
-        }
+        mappos = {'cellcenter': lambda m: m.cell_centers().points, 'node': lambda m: m.points}
         count = 0
         assert self.nfile > 0
         ref = mappos[pos](pv.read(self._list[0]))
@@ -91,16 +89,20 @@ class vtkList:
                 # if self._verbose:
                 #     log.info(f"  . {name}: {d}")
                 Tsort.start()
-                dfinal, index = tree.query(ctr, p=2) # p=2 is the norm
+                dfinal, index = tree.query(ctr, p=2)  # p=2 is the norm
                 # reverse indexing to sort new arrays
                 rindex = index.copy()
                 rindex[index] = np.arange(index.size)
                 dmin, davg, dmax = maths.minavgmax(dfinal)
                 if dmax > tolverbose:
-                    log.warning(f"  max distance if above tolerance {tolverbose}: {np.count_nonzero(dfinal > tolverbose)} cells incriminated")
+                    log.warning(
+                        f"  max distance if above tolerance {tolverbose}: {np.count_nonzero(dfinal > tolverbose)} cells incriminated"
+                    )
                     log.warning(f"  min:avg:max = {dmin:.2e}:{davg:.2e}:{dmax:.2e}")
                 if dmax > tol:
-                    log.error(f"  max distance is above tolerance {tol}: {np.count_nonzero(dfinal > tol)} cells incriminated")
+                    log.error(
+                        f"  max distance is above tolerance {tol}: {np.count_nonzero(dfinal > tol)} cells incriminated"
+                    )
                     log.error(f"  min:avg:max = {dmin:.2e}:{davg:.2e}:{dmax:.2e}")
                     raise ValueError("  max distance is above tolerance")
                 Tsort.pause()

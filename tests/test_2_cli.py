@@ -1,7 +1,9 @@
+from pathlib import Path
+
+import pytest
+
 import cfdtools._cli as cli
 import cfdtools.meshbase.simple as simplemesh
-from pathlib import Path
-import pytest
 
 
 def outdirlist(nameaslist):
@@ -23,14 +25,7 @@ def test_cube_ic3(builddir):
     Path(file1).unlink()
 
 
-@pytest.mark.parametrize(
-    "filename",
-    [
-        "Box3x3x2v2.ic3",
-        "nrg-tinycube-v2.ic3",
-        "nrg-o1hllc-vf-v3.ic3",
-    ],
-)
+@pytest.mark.parametrize("filename", ["Box3x3x2v2.ic3", "nrg-tinycube-v2.ic3", "nrg-o1hllc-vf-v3.ic3"])
 def test_ic3brief(datadir, filename):
     filepath = str(datadir / filename)
     assert cli.ic3brief([filepath])
@@ -49,7 +44,7 @@ def test_ic3writev2(datadir, builddir, filename):
     Path(file2).unlink()
 
 
-@pytest.mark.parametrize( "filename", [ "Box3x3x2v2.ic3", "nrg-o1hllc-vf-v3.ic3"])
+@pytest.mark.parametrize("filename", ["Box3x3x2v2.ic3", "nrg-o1hllc-vf-v3.ic3"])
 def test_ic3writev3(datadir, builddir, filename):
     builddir.mkdir(exist_ok=True)
     filepath = str(datadir / filename)
@@ -60,40 +55,23 @@ def test_ic3writev3(datadir, builddir, filename):
 
 @pytest.mark.parametrize(
     'command, writer_class',
-    [
-        (cli.cfdwrite_ic3v2, cli.ic3.writerV2.writer),
-        (cli.cfdwrite_ic3v3, cli.ic3.writerV3.writer),
-    ],
+    [(cli.cfdwrite_ic3v2, cli.ic3.writerV2.writer), (cli.cfdwrite_ic3v3, cli.ic3.writerV3.writer)],
 )
-def test_cfdwrite_ic3_selects_legacy_connectivity(
-    monkeypatch, command, writer_class
-):
+def test_cfdwrite_ic3_selects_legacy_connectivity(monkeypatch, command, writer_class):
     captured = {}
 
-    def fake_write_generic(
-        argv, ext, writer, fname=None, writer_options=None
-    ):
-        captured.update(
-            argv=argv,
-            ext=ext,
-            writer=writer,
-            writer_options=writer_options,
-        )
+    def fake_write_generic(argv, ext, writer, fname=None, writer_options=None):
+        captured.update(argv=argv, ext=ext, writer=writer, writer_options=writer_options)
         return 'output.ic3'
 
     monkeypatch.setattr(cli, 'write_generic', fake_write_generic)
     assert command(['input.mesh']) == 'output.ic3'
     assert captured['ext'] == '.ic3'
     assert captured['writer'] is writer_class
-    assert captured['writer_options'] == {
-        'face_connectivity_method': 'legacy'
-    }
+    assert captured['writer_options'] == {'face_connectivity_method': 'legacy'}
 
 
-@pytest.mark.parametrize(
-    'writer_class',
-    [cli.ic3.writerV2.writer, cli.ic3.writerV3.writer],
-)
+@pytest.mark.parametrize('writer_class', [cli.ic3.writerV2.writer, cli.ic3.writerV3.writer])
 def test_ic3_writer_propagates_legacy_connectivity(monkeypatch, writer_class):
     mesh = simplemesh.Cube(2, 2, 2).export_mesh()
     selected_methods = []
@@ -108,10 +86,7 @@ def test_ic3_writer_propagates_legacy_connectivity(monkeypatch, writer_class):
     assert selected_methods == [('legacy', None)]
 
 
-@pytest.mark.parametrize(
-    'writer_class',
-    [cli.ic3.writerV2.writer, cli.ic3.writerV3.writer],
-)
+@pytest.mark.parametrize('writer_class', [cli.ic3.writerV2.writer, cli.ic3.writerV3.writer])
 def test_ic3_writer_propagates_multiblock_connectivity(monkeypatch, writer_class):
     mesh = simplemesh.Cube(2, 2, 2).export_mesh()
     selected = []
@@ -122,9 +97,7 @@ def test_ic3_writer_propagates_multiblock_connectivity(monkeypatch, writer_class
         return make_face_connectivity(method=method, nblocks=nblocks)
 
     monkeypatch.setattr(mesh, 'make_face_connectivity', record_method)
-    writer_class(
-        mesh, face_connectivity_method='multiblock', face_connectivity_nblocks=2
-    )
+    writer_class(mesh, face_connectivity_method='multiblock', face_connectivity_nblocks=2)
     assert selected == [('multiblock', 2)]
 
 
@@ -146,9 +119,7 @@ def test_cfdwrite_ic3v2_multiblock_requires_nblocks(datadir, builddir):
     builddir.mkdir(exist_ok=True)
     filepath = str(datadir / "Box3x3x2v2.ic3")
     with pytest.raises(RuntimeError, match="--nblocks is required"):
-        cli.cfdwrite_ic3v2(
-            [filepath, "--outpath", str(builddir), "--face-method", "multiblock"]
-        )
+        cli.cfdwrite_ic3v2([filepath, "--outpath", str(builddir), "--face-method", "multiblock"])
 
 
 def test_vtkbrief(datadir: Path):
@@ -166,7 +137,6 @@ def test_vtkpack(datadir: Path):
     outfile = cli.vtkpack(filelist)
     assert Path(outfile).exists()
     Path(outfile).unlink()
-
 
 
 @pytest.mark.parametrize("args", [["--fmt", "CGNS", "./tests/data/cavity-degen.hdf"]])

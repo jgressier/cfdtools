@@ -88,6 +88,3 @@ push = true
 [tool.black]
 line-length = 110
 skip-string-normalization = true
-
-[tool.ruff.lint]
-select = ["D"]

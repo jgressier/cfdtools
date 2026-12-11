@@ -1,21 +1,21 @@
 import logging
+import sys
 from collections import defaultdict
 from itertools import combinations
+from typing import Callable
 
 import numpy as np
 import scipy.spatial as spatial
-from typing import Callable
-import sys
 
 out_is_tty = sys.stdout.isatty()
-idem = lambda x: x # pass #
+idem = lambda x: x  # pass #
 try:
     if not out_is_tty:
         raise RuntimeError('not_a_tty')
-    from tqdm import tqdm # pass #
+    from tqdm import tqdm  # pass #
 except Exception as e:
     del e
-    tqdm = idem # pass #
+    tqdm = idem  # pass #
 
 try:
     import pyvista as pv
@@ -24,19 +24,18 @@ try:
     importpyvista = True
     # PyVista 0.49 introduced accessors for the unpadded cell arrays.
     _HAS_CELL_ARRAY_ACCESSORS = all(
-        hasattr(pv.UnstructuredGrid, name)
-        for name in ('cell_offsets', 'cell_connectivity')
+        hasattr(pv.UnstructuredGrid, name) for name in ('cell_offsets', 'cell_connectivity')
     )
 except ImportError:
     importpyvista = False
     _HAS_CELL_ARRAY_ACCESSORS = False
 
 import cfdtools.api as api
+import cfdtools.hdf5 as hdf5
 import cfdtools.meshbase._connectivity as _conn
 import cfdtools.meshbase._elements as _elem
 import cfdtools.meshbase._mesh as cfdmesh
 import cfdtools.utils.maths as maths
-import cfdtools.hdf5 as hdf5
 
 log = logging.getLogger(__name__)
 
@@ -75,19 +74,11 @@ def _topological_relations(mesh):
     for cell_id, vtk_type in enumerate(mesh.celltypes):
         try:
             elemtype = ele_vtktype[vtk_type]
-            element_faces = [
-                face
-                for faces in _elem.elem2faces[elemtype].values()
-                for face in faces
-            ]
+            element_faces = [face for faces in _elem.elem2faces[elemtype].values() for face in faces]
         except KeyError as error:
-            raise ValueError(
-                f"unsupported VTK cell type {int(vtk_type)} in vtkMesh.diag()"
-            ) from error
+            raise ValueError(f"unsupported VTK cell type {int(vtk_type)} in vtkMesh.diag()") from error
         if not element_faces:
-            raise ValueError(
-                f"no face topology available for element type {elemtype}"
-            )
+            raise ValueError(f"no face topology available for element type {elemtype}")
 
         point_ids = np.asarray(_cell_point_ids(mesh, cell_id), dtype=np.int64)
         for point_id in point_ids:
@@ -99,33 +90,19 @@ def _topological_relations(mesh):
 
         if _elem.dim_elem[elemtype] == 3:
             local_edges = {
-                tuple(sorted((face[i - 1], face[i])))
-                for face in element_faces
-                for i in range(len(face))
+                tuple(sorted((face[i - 1], face[i]))) for face in element_faces for i in range(len(face))
             }
             for local_edge in local_edges:
                 edge_nodes = tuple(sorted(point_ids[list(local_edge)].tolist()))
                 edge_to_cells[edge_nodes].append(cell_id)
 
     face_relations, face_pairs = _relations_from_incidence(face_to_cells)
-    edge_relations, edge_pairs = _relations_from_incidence(
-        edge_to_cells,
-        excluded_pairs=face_pairs,
-    )
+    edge_relations, edge_pairs = _relations_from_incidence(edge_to_cells, excluded_pairs=face_pairs)
     node_incidence = {
-        (point_id,): incident_cells
-        for point_id, incident_cells in enumerate(node_to_cells)
-        if incident_cells
+        (point_id,): incident_cells for point_id, incident_cells in enumerate(node_to_cells) if incident_cells
     }
-    node_relations, _ = _relations_from_incidence(
-        node_incidence,
-        excluded_pairs=face_pairs | edge_pairs,
-    )
-    return {
-        'Face': face_relations,
-        'Edge': edge_relations,
-        'Node': node_relations,
-    }, node_to_cells
+    node_relations, _ = _relations_from_incidence(node_incidence, excluded_pairs=face_pairs | edge_pairs)
+    return {'Face': face_relations, 'Edge': edge_relations, 'Node': node_relations}, node_to_cells
 
 
 def _validate_cell_volumes(cell_volume):
@@ -137,8 +114,7 @@ def _validate_cell_volumes(cell_volume):
         indices = np.flatnonzero(invalid)
         preview = ', '.join(map(str, indices[:10]))
         raise ValueError(
-            f"{indices.size} cells have non-positive or non-finite volumes"
-            f" (first indices: {preview})"
+            f"{indices.size} cells have non-positive or non-finite volumes (first indices: {preview})"
         )
 
 
@@ -146,32 +122,17 @@ def _volume_ratio_fields(mesh, cell_volume):
     """Compute cell and point volume-ratio fields by topological relation."""
     _validate_cell_volumes(cell_volume)
     relations, node_to_cells = _topological_relations(mesh)
-    point_ratio = {
-        name: np.zeros(mesh.n_points, dtype=float)
-        for name in ('Face', 'Edge', 'Node')
-    }
-    cell_ratio = {
-        name: np.ones(mesh.n_cells, dtype=float)
-        for name in ('Face', 'Edge', 'Node')
-    }
+    point_ratio = {name: np.zeros(mesh.n_points, dtype=float) for name in ('Face', 'Edge', 'Node')}
+    cell_ratio = {name: np.ones(mesh.n_cells, dtype=float) for name in ('Face', 'Edge', 'Node')}
     maxima = {}
     counts = {}
 
     for name, entity_relations in relations.items():
         maximum = 1.0
         for entity_nodes, cell_a, cell_b in entity_relations:
-            ratio = max(
-                cell_volume[cell_a] / cell_volume[cell_b],
-                cell_volume[cell_b] / cell_volume[cell_a],
-            )
-            cell_ratio[name][[cell_a, cell_b]] = np.maximum(
-                cell_ratio[name][[cell_a, cell_b]],
-                ratio,
-            )
-            point_ratio[name][list(entity_nodes)] = np.maximum(
-                point_ratio[name][list(entity_nodes)],
-                ratio,
-            )
+            ratio = max(cell_volume[cell_a] / cell_volume[cell_b], cell_volume[cell_b] / cell_volume[cell_a])
+            cell_ratio[name][[cell_a, cell_b]] = np.maximum(cell_ratio[name][[cell_a, cell_b]], ratio)
+            point_ratio[name][list(entity_nodes)] = np.maximum(point_ratio[name][list(entity_nodes)], ratio)
             maximum = max(maximum, ratio)
         maxima[name] = maximum
         counts[name] = len(entity_relations)
@@ -182,9 +143,7 @@ def _volume_ratio_fields(mesh, cell_volume):
         for name in ('Face', 'Edge', 'Node'):
             if point_ratio[name][point_id] == 0.0:
                 point_ratio[name][point_id] = (
-                    np.max(cell_ratio[name][incident_cells])
-                    if incident_cells
-                    else np.nan
+                    np.max(cell_ratio[name][incident_cells]) if incident_cells else np.nan
                 )
 
     return point_ratio, cell_ratio, maxima, counts
@@ -213,9 +172,13 @@ else:
     log.warning("pyvista missing or failing at import: some features will be missing.")
 
 
-@api.fileformat_writer("VTK", '.vtu')
+@api.fileformat_writer("VTK", ".vtu")
 class vtkMesh:
-    """Implementation of the writer to write binary Vtk files using pyvista"""
+    """Encapsulation of a pyvista grid, with VTK reading and cfdtools conversion/dumping.
+
+    Reads VTK files, converts between pyvista grids and cfdtools meshes
+    (export_mesh / set_mesh), and writes VTK or cfdtools HDF5 (+ XMF) files.
+    """
 
     _version = 1
 
@@ -259,6 +222,60 @@ class vtkMesh:
         self.__init__()
         self.set_pvmesh(pv.read(filename))
         return self
+
+    def merge_duplicate_points(self, tol: float = 0.0):
+        """Merge points with identical coordinates in the grid.
+
+        Equivalent to ParaView's CleanToGrid for exact coordinates: each
+        coordinate triple is reinterpreted as a single opaque key and
+        ``np.unique`` locates the duplicates. With ``tol > 0`` the
+        coordinates are first rounded to a grid of spacing ``tol`` so that
+        near-coincident points are merged as well.
+
+        Cell connectivity is remapped to the remaining points, cell and
+        field data are carried over unchanged, and point data is kept from
+        the first occurrence. Any cell type is accepted; support of the
+        resulting grid is a downstream concern (e.g. export_mesh).
+
+        Args:
+            tol: merge tolerance; 0 means exact bitwise match
+
+        Returns:
+            int: number of points removed
+
+        """
+        grid = self._grid
+        if grid is None:
+            api.error_stop("no pyvista mesh available to merge")
+        # coords is (N, dim) float64 - 24 N bytes
+        coords = np.ascontiguousarray(grid.points)
+        if tol <= 0:
+            keycoords = coords
+        else:
+            keycoords = np.rint(coords / tol)
+            if coords.size and np.max(np.abs(keycoords)) > 2**62:
+                api.error_stop(f"tolerance {tol} is too small for the coordinate range (int64 overflow)")
+            keycoords = keycoords.astype(np.int64)
+        # Type that encodes one element in 8 * dim bytes (24 in 3D).
+        keydtype = np.dtype((np.void, keycoords.dtype.itemsize * keycoords.shape[1]))
+        # ravel: the void view of (N, dim) coords has shape (N, 1) and np.unique
+        # would return a non-1d inverse array (numpy >= 2)
+        keys = keycoords.view(keydtype).ravel()
+        _, idx, inv = np.unique(keys, return_index=True, return_inverse=True)
+        nremoved = coords.shape[0] - idx.size
+        if not nremoved:
+            return 0
+        newgrid = pv.UnstructuredGrid(
+            {ctype: inv[cellco] for ctype, cellco in grid.cells_dict.items()}, coords[idx]
+        )
+        for name, var in grid.cell_data.items():
+            newgrid.cell_data[name] = var
+        for name, var in grid.point_data.items():
+            newgrid.point_data[name] = var[idx]
+        for name, var in grid.field_data.items():
+            newgrid.field_data[name] = var
+        self.set_pvmesh(newgrid)
+        return nremoved
 
     def export_mesh(self):
         """generates a cfdtools meshbase from vtk connectivity, boundary conditions are missing
@@ -361,9 +378,7 @@ class vtkMesh:
         log.info(f"    | min vol / max vol  :    {volmin:12.6e} / {volmax:12.6e}")
 
         with api.Timer("  Building topology and computing cell size ratios"):
-            PointVolumeRatio, CellVolumeRatio, maxima, counts = (
-                _volume_ratio_fields(pvm, CellVolume)
-            )
+            PointVolumeRatio, CellVolumeRatio, maxima, counts = _volume_ratio_fields(pvm, CellVolume)
 
         count_rat_all = sum(counts.values())
         full_timer.stop(show=True)
@@ -372,9 +387,7 @@ class vtkMesh:
         for name in ('Node', 'Edge', 'Face'):
             log.info(f"    | {name.lower():>6} ratios: {counts[name]:8d}")
         for name in ('Node', 'Edge', 'Face'):
-            log.info(
-                f"    | max vol ratio /{name.lower():<5}: {maxima[name]:12.6e}"
-            )
+            log.info(f"    | max vol ratio /{name.lower():<5}: {maxima[name]:12.6e}")
 
         # Build and display histogram of ratios
         #
@@ -385,13 +398,11 @@ class vtkMesh:
             hseg = np.array([min_rat_face, max_rat_face])
             hist = (np.array([pvm.n_cells]), hseg)
         else:
-            lrat = np.log(max_rat_face/min_rat_face)
+            lrat = np.log(max_rat_face / min_rat_face)
             l10l = np.log10(lrat)
-            rw = 2 - max(-6, (np.floor(l10l - .3) + 0.5).astype(int))
-            nseg = max(2, 16 * min(1, lrat * 1E6))
-            hseg = np.logspace(
-                        np.log10(min_rat_face),
-                        np.log10(max_rat_face), nseg + 1)
+            rw = 2 - max(-6, (np.floor(l10l - 0.3) + 0.5).astype(int))
+            nseg = max(2, 16 * min(1, lrat * 1e6))
+            hseg = np.logspace(np.log10(min_rat_face), np.log10(max_rat_face), nseg + 1)
             hist = np.histogram(CellVolumeRatio['Face'], hseg)
         hmax = max(hist[0])
         hw_0 = (np.ceil(np.log10(hmax)) + 0.5).astype(int)
@@ -403,11 +414,13 @@ class vtkMesh:
         log.info("")
         log.info("  Histogram of volume ratios /faces")
         log.info("  " + (wmax + 23) * "-")
-        for u, v1, v2, h, ha in zip(*hist, hseg[1:], hwid, hada, ):
-            log.info(f"  {v1:{rw+2}.{rw}f} "
-                     f"- {v2:{rw+2}.{rw}f} : {u:{hw_0}}"
-                     f"{' ' if ha < .99995 else ''}"
-                     f" ({ha:6.2%}) |{h*'@'}|")
+        for u, v1, v2, h, ha in zip(*hist, hseg[1:], hwid, hada):
+            log.info(
+                f"  {v1:{rw + 2}.{rw}f} "
+                f"- {v2:{rw + 2}.{rw}f} : {u:{hw_0}}"
+                f"{' ' if ha < 0.99995 else ''}"
+                f" ({ha:6.2%}) |{h * '@'}|"
+            )
         log.info("  " + (wmax + 23) * "-")
 
         if return_data:
@@ -508,13 +521,11 @@ class vtkMesh:
                 offsets = mesh.cell_offsets
                 connectivity = mesh.cell_connectivity
                 selected_vertices = [
-                    connectivity[offsets[cid] : offsets[cid + 1]]
-                    for cid in selected_cell_ids
+                    connectivity[offsets[cid] : offsets[cid + 1]] for cid in selected_cell_ids
                 ]
             else:  # pragma: no cover - compatibility with PyVista < 0.49
                 selected_vertices = [
-                    np.asarray(mesh.get_cell(int(cid)).point_ids, dtype=np.int64)
-                    for cid in selected_cell_ids
+                    np.asarray(mesh.get_cell(int(cid)).point_ids, dtype=np.int64) for cid in selected_cell_ids
                 ]
 
             new_celltypes = celltypes[selected_cell_ids]
@@ -526,11 +537,7 @@ class vtkMesh:
             )
 
             # Keep points in first-occurrence order and build their new indices.
-            used_point_ids, first, inverse = np.unique(
-                extract_vtex,
-                return_index=True,
-                return_inverse=True,
-            )
+            used_point_ids, first, inverse = np.unique(extract_vtex, return_index=True, return_inverse=True)
             occurrence_order = np.argsort(first, kind='stable')
             sorted_to_occurrence = np.empty_like(occurrence_order)
             sorted_to_occurrence[occurrence_order] = np.arange(occurrence_order.size)
@@ -538,14 +545,15 @@ class vtkMesh:
             used_point_ids = used_point_ids[occurrence_order]
 
             # Rebuild VTK-style cell array
-            vtk_cells = np.empty(len(new_vtex)+len(new_celltypes), dtype=np.int64)
-            i = int(0) ; j = 0
+            vtk_cells = np.empty(len(new_vtex) + len(new_celltypes), dtype=np.int64)
+            i = int(0)
+            j = 0
             for size in nvtex:
                 vtk_cells[i] = size
-                vtk_cells[i+1:i+1+size] = new_vtex[j:j+size]
-                i += np.int64(size) + 1 # size + 1, size is uint8
+                vtk_cells[i + 1 : i + 1 + size] = new_vtex[j : j + size]
+                i += np.int64(size) + 1  # size + 1, size is uint8
                 j += np.int64(size)
-            new_celltypes = np.asarray(new_celltypes, dtype=np.uint8) # cell type is small
+            new_celltypes = np.asarray(new_celltypes, dtype=np.uint8)  # cell type is small
             new_points = points[used_point_ids, :]
             # create extracted unstructured grid
             new_grid = pv.UnstructuredGrid(vtk_cells, new_celltypes, new_points)
@@ -553,12 +561,16 @@ class vtkMesh:
             new_mesh.set_pvmesh(new_grid)
         return new_mesh
 
-    def vtk_zconvolution(self,
-            splitcoords: Callable = None,
-            tol = 1.e-6,
-            nmode=0,
-            snapshot=False, rms=False, phase=False,
-            select: dict = None):
+    def vtk_zconvolution(
+        self,
+        splitcoords: Callable = None,
+        tol=1.0e-6,
+        nmode=0,
+        snapshot=False,
+        rms=False,
+        phase=False,
+        select: dict = None,
+    ):
         """average the mesh data along a splitcoords and return a new vtkMesh object
 
         Options can be replaced by a dictionary of options which keys are celldata names
@@ -579,9 +591,9 @@ class vtkMesh:
             vtkMesh: averaged mesh
         """
         # parse dict if necessary and apply general options
-        current_options = {'avg': True, 'rms': rms, 'phase': phase, 'nmode' : nmode, 'snapshot': snapshot }
+        current_options = {'avg': True, 'rms': rms, 'phase': phase, 'nmode': nmode, 'snapshot': snapshot}
         if select is None:
-            directives = { keyname: current_options.copy() for keyname in self._grid.cell_data.keys() }
+            directives = {keyname: current_options.copy() for keyname in self._grid.cell_data.keys()}
         else:
             # dict value can be only one (string) key or a list of a dict (??)
             directives = {}
@@ -597,7 +609,8 @@ class vtkMesh:
                     log.error(f"  unknown name {key} in VTK cell data")
                     raise ValueError(f"  unknown key {key} used in select option of vtk_zconvolution()")
                 directives[key] = {**current_options}
-                if isinstance(value, str): value = [value]
+                if isinstance(value, str):
+                    value = [value]
                 if isinstance(value, list):
                     for v in value:
                         if isinstance(v, str):
@@ -607,17 +620,17 @@ class vtkMesh:
                                 directives[key][v] = True
                         elif isinstance(v, dict):
                             directives[key].update(v)
-                        else: # pragma: no cover
+                        else:  # pragma: no cover
                             raise ValueError(f"unknown type {type(v)} for {key}")
-                else: # pragma: no cover
+                else:  # pragma: no cover
                     raise ValueError(f"unknown type {type(value)} for {key}")
         #
         log.info("> computes coords and compute chunks for planes")
         with api.Timer():
             # splitcoords
             if splitcoords is None:
-                splitcoords = lambda x: (x[:,0:2], x[:, 2]) # default to z splitcoords
-            if not callable(splitcoords): # pragma: no cover
+                splitcoords = lambda x: (x[:, 0:2], x[:, 2])  # default to z splitcoords
+            if not callable(splitcoords):  # pragma: no cover
                 raise ValueError("splitcoords must be a callable function")
             # compute cell centers and positions in slice (default xy) and transverse (z)
             cell_centers = self._grid.cell_centers().points
@@ -626,14 +639,14 @@ class vtkMesh:
             isort = np.argsort(zpos)
             ichunk = np.where(np.abs(np.diff(zpos[isort])) > tol)[0] + 1
             # check chunk size
-            nchunk = len(ichunk)+1
-            if nchunk <= 1: # pragma: no cover
+            nchunk = len(ichunk) + 1
+            if nchunk <= 1:  # pragma: no cover
                 log.error("  no chunks found, please check the direction function")
                 raise ValueError("  no chunks found")
             chunks = np.split(isort, ichunk)
             lens = list(map(len, chunks))
             log.info(f"  {len(chunks)} chunks found with min:max sizes {min(lens)}:{max(lens)}")
-            if min(lens) != max(lens): # pragma: no cover
+            if min(lens) != max(lens):  # pragma: no cover
                 log.error("  chunks have different sizes, please check the direction function")
                 raise ValueError("  chunks have different sizes")
             chunksize = lens[0]
@@ -652,12 +665,14 @@ class vtkMesh:
             tree = spatial.KDTree(xypos[chunks[0]])
             for i, chunk in enumerate(chunks):
                 if i == 0:
-                    ikplanes[0,:] = chunk
+                    ikplanes[0, :] = chunk
                 else:
-                    dfinal, index = tree.query(xypos[chunk], p=2) # p=2 is the norm
+                    dfinal, index = tree.query(xypos[chunk], p=2)  # p=2 is the norm
                     dmin, davg, dmax = maths.minavgmax(dfinal)
                     if dmax > tol:
-                        log.error(f"  max distance is above tolerance {tol}: {np.count_nonzero(dfinal > tol)} cells incriminated")
+                        log.error(
+                            f"  max distance is above tolerance {tol}: {np.count_nonzero(dfinal > tol)} cells incriminated"
+                        )
                         log.error(f"  min:avg:max = {dmin:.2e}:{davg:.2e}:{dmax:.2e}")
                         raise ValueError("  max distance is above tolerance")
                     ikplanes[i, index] = chunk
@@ -674,17 +689,19 @@ class vtkMesh:
         for name, options in directives.items():
             data = self._grid.cell_data[name][ikplanes]
             var_nmode = options.get('nmode')
-            log.info(f"  {name:<12}: {var_nmode} mode(s) of {data.shape} + {', '.join([k for k, v in options.items() if v])} ")
+            log.info(
+                f"  {name:<12}: {var_nmode} mode(s) of {data.shape} + {', '.join([k for k, v in options.items() if v])} "
+            )
             if options['snapshot']:
-                new_mesh._grid.cell_data[name] = data[0,...]
+                new_mesh._grid.cell_data[name] = data[0, ...]
             if options['avg']:
                 new_mesh._grid.cell_data[f"{name}_avg"] = np.average(data, axis=0)
             if var_nmode > 0:
-                datafft = np.fft.fft(data, norm='ortho', axis=0)[:var_nmode+1]
-                for i in range(1, var_nmode+1):
-                    new_mesh._grid.cell_data[f"{name}_k{i}"] = np.abs(datafft[i,...])
+                datafft = np.fft.fft(data, norm='ortho', axis=0)[: var_nmode + 1]
+                for i in range(1, var_nmode + 1):
+                    new_mesh._grid.cell_data[f"{name}_k{i}"] = np.abs(datafft[i, ...])
                     if options['phase']:
-                        new_mesh._grid.cell_data[f"{name}_k{i}_phase"] = np.angle(datafft[i,...])
+                        new_mesh._grid.cell_data[f"{name}_k{i}_phase"] = np.angle(datafft[i, ...])
             if options['rms']:
                 new_mesh._grid.cell_data[f"{name}_rms"] = np.std(data, axis=0)
         return new_mesh
